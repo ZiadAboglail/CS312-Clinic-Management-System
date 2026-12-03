@@ -1,13 +1,7 @@
-﻿using System;
-using System.Collections.Generic;
-using System.ComponentModel;
+using System;
 using System.Data;
-using System.Drawing;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using System.Windows.Forms;
-using static System.Windows.Forms.VisualStyles.VisualStyleElement.Button;
+using Microsoft.Data.SqlClient;
 
 namespace WindowsFormsApp1
 {
@@ -18,33 +12,14 @@ namespace WindowsFormsApp1
             InitializeComponent();
         }
 
+        // Fill the saved username when "Remember me" was checked last time
         private void Form1_Load(object sender, EventArgs e)
         {
-
-        }
-
-        private void label1_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void maskedTextBox1_MaskInputRejected(object sender, MaskInputRejectedEventArgs e)
-        {
-
-        }
-
-        private void label5_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void label4_Click(object sender, EventArgs e)
-        {
-
-        }
-               private void label3_Click(object sender, EventArgs e)
-        {
-
+            if (Properties.Settings.Default.RememberMe)
+            {
+                maskedTextBox1.Text = Properties.Settings.Default.SavedUser;
+                checkBox1.Checked = true;
+            }
         }
 
         private void button1_Click(object sender, EventArgs e)
@@ -53,36 +28,49 @@ namespace WindowsFormsApp1
             string pass = maskedTextBox2.Text;
             string role = maskedTextBox3.Text.Trim();
 
-            if (user.ToLower() == "martina nabil" && pass == "12345" && role.ToLower() == "doctor")
+            // ---- validation ----
+            if (user == "") { InputHelper.Warn("Please enter the username.", maskedTextBox1); return; }
+            if (pass == "") { InputHelper.Warn("Please enter the password.", maskedTextBox2); return; }
+            if (role == "") { InputHelper.Warn("Please enter the role (Doctor or Receptionist).", maskedTextBox3); return; }
+
+            try
             {
-                if (checkBox1.Checked)
+                object result = DbHelper.Scalar(
+                    @"SELECT COUNT(*) FROM Users
+                      WHERE Username = @User AND Password = @Pass AND Role = @Role",
+                    DbHelper.Param("@User", SqlDbType.NVarChar, user, 50),
+                    DbHelper.Param("@Pass", SqlDbType.NVarChar, pass, 50),
+                    DbHelper.Param("@Role", SqlDbType.NVarChar, role, 20));
+
+                if (Convert.ToInt32(result) == 1)
                 {
-                    Properties.Settings.Default.SavedUser = user;
-                    Properties.Settings.Default.RememberMe = true;
+                    Properties.Settings.Default.SavedUser = checkBox1.Checked ? user : "";
+                    Properties.Settings.Default.RememberMe = checkBox1.Checked;
+                    Properties.Settings.Default.Save();
+
+                    new Dashboard().Show();
+                    this.Hide();
                 }
                 else
                 {
-                    Properties.Settings.Default.SavedUser = "";
-                    Properties.Settings.Default.RememberMe = false;
+                    MessageBox.Show("Wrong username, password or role.", "Login Failed",
+                        MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    maskedTextBox2.Clear();
+                    maskedTextBox2.Focus();
                 }
-                Properties.Settings.Default.Save();
-
-                Dashboard mainDashboard = new Dashboard();
-                mainDashboard.Show();
-                this.Hide();
             }
-            else
+            catch (SqlException ex)
             {
-                MessageBox.Show("Wrong username, password or role.", "Login Failed",
-                    MessageBoxButtons.OK, MessageBoxIcon.Error);
-                maskedTextBox2.Clear();
-                maskedTextBox2.Focus();
+                DbHelper.ShowError(ex);
             }
         }
 
-        private void label6_Click(object sender, EventArgs e)
-        {
-
-        }
+        // Designer-wired handlers (kept so the designer file compiles)
+        private void label1_Click(object sender, EventArgs e) { }
+        private void label3_Click(object sender, EventArgs e) { }
+        private void label4_Click(object sender, EventArgs e) { }
+        private void label5_Click(object sender, EventArgs e) { }
+        private void label6_Click(object sender, EventArgs e) { }
+        private void maskedTextBox1_MaskInputRejected(object sender, MaskInputRejectedEventArgs e) { }
     }
 }

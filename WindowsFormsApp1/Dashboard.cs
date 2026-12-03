@@ -1,13 +1,8 @@
-﻿using System;
-using System.Collections.Generic;
+using System;
 using System.ComponentModel;
 using System.Data;
-using System.Drawing;
-using System.Linq;
-using System.Runtime.InteropServices;
-using System.Text;
-using System.Threading.Tasks;
 using System.Windows.Forms;
+using Microsoft.Data.SqlClient;
 
 namespace WindowsFormsApp1
 {
@@ -20,63 +15,98 @@ namespace WindowsFormsApp1
 
         private void Dashboard_Load(object sender, EventArgs e)
         {
-            dataGridView1.Rows.Add(new string[] { "2026-11-04", "10:00", "Ahmed Hassan", "Checkup", "Done" });
-            dataGridView1.Rows.Add(new string[] { "2026-11-04", "11:30", "Mona Said", "Root Canal", "Scheduled" });
-            dataGridView1.Rows.Add(new string[] { "2026-11-04", "13:00", "Omar Khaled", "Cleaning", "Scheduled" });
-            dataGridView1.Rows.Add(new string[] { "2026-11-04", "15:30", "Sara Adel", "Whitening", "Scheduled" });
+            dataGridView1.AllowUserToAddRows = false;
+            dataGridView1.ReadOnly = true;
+            dataGridView1.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+
+            LoadStatistics();
+            LoadTodaySchedule();
         }
 
-        private void label4_Click(object sender, EventArgs e)
+        // ---------------- ExecuteScalar: single values ----------------
+        private void LoadStatistics()
         {
-            new Appointments().Show();
-            this.Hide();
+            try
+            {
+                object patientsCount = DbHelper.Scalar("SELECT COUNT(*) FROM Patients");
+
+                object todayCount = DbHelper.Scalar(
+                    "SELECT COUNT(*) FROM Appointments WHERE AppDate = @Today AND Status <> 'Cancelled'",
+                    DbHelper.Param("@Today", SqlDbType.Date, DateTime.Today));
+
+                // SUM returns NULL when there are no rows -> handled by ToMoney()
+                object revenue = DbHelper.Scalar("SELECT SUM(Amount) FROM Bills WHERE IsPaid = 1");
+                object unpaid = DbHelper.Scalar("SELECT SUM(Amount) FROM Bills WHERE IsPaid = 0");
+
+                label7.Text = Convert.ToInt32(patientsCount).ToString();
+                label10.Text = Convert.ToInt32(todayCount).ToString();
+                label12.Text = ToMoney(revenue).ToString("N0");
+                label14.Text = ToMoney(unpaid).ToString("N0");
+            }
+            catch (SqlException ex)
+            {
+                DbHelper.ShowError(ex);
+            }
         }
 
-        private void label1_Click(object sender, EventArgs e)
+        private static decimal ToMoney(object value)
         {
-
+            return (value == null || value == DBNull.Value) ? 0m : Convert.ToDecimal(value);
         }
 
-        private void button1_Click(object sender, EventArgs e)
+        // ---------------- SqlDataReader: connected access ----------------
+        private void LoadTodaySchedule()
         {
+            dataGridView1.Rows.Clear();
 
+            const string sql =
+                @"SELECT a.AppDate, a.AppTime, p.Name, a.ProcedureName, a.Status
+                  FROM Appointments a
+                  INNER JOIN Patients p ON p.PatientID = a.PatientID
+                  WHERE a.AppDate = @Today
+                  ORDER BY a.AppTime";
+
+            try
+            {
+                using (SqlConnection con = DbHelper.GetConnection())
+                using (SqlCommand cmd = new SqlCommand(sql, con))
+                {
+                    cmd.Parameters.Add("@Today", SqlDbType.Date).Value = DateTime.Today;
+                    con.Open();
+
+                    using (SqlDataReader reader = cmd.ExecuteReader())
+                    {
+                        while (reader.Read())
+                        {
+                            DateTime day = reader.GetDateTime(0);
+                            TimeSpan time = reader.GetTimeSpan(1);
+                            string patient = reader.GetString(2);
+                            string procedure = reader.GetString(3);
+                            string status = reader.IsDBNull(4) ? "" : reader.GetString(4);
+
+                            dataGridView1.Rows.Add(day.ToString("yyyy-MM-dd"), time.ToString(@"hh\:mm"),
+                                                   patient, procedure, status);
+                        }
+                    }
+                }
+            }
+            catch (SqlException ex)
+            {
+                DbHelper.ShowError(ex);
+            }
         }
 
-        private void button3_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void button4_Click(object sender, EventArgs e)
-        {
-
-        }
-
-        private void dataGridView1_CellContentClick(object sender, DataGridViewCellEventArgs e)
-        {
-
-        }
-        private void label10_Click(object sender, EventArgs e)
-        {
-        }
-
-        private void label14_Click(object sender, EventArgs e)
-        {
-        }
-
-        private void button2_Click(object sender, EventArgs e)
-        {
-
-        }
-
+        // Statistics button -> chart from database data
         private void button5_Click(object sender, EventArgs e)
         {
             new charts().Show();
         }
 
-        private void backgroundWorker1_DoWork(object sender, DoWorkEventArgs e)
+        // ---------------- Navigation ----------------
+        private void label4_Click(object sender, EventArgs e)
         {
-
+            new Appointments().Show();
+            this.Hide();
         }
 
         private void label2_Click(object sender, EventArgs e)
@@ -90,5 +120,16 @@ namespace WindowsFormsApp1
             new Billing().Show();
             this.Hide();
         }
+
+        // Designer-wired handlers (kept so the designer file compiles)
+        private void label1_Click(object sender, EventArgs e) { }
+        private void button1_Click(object sender, EventArgs e) { }
+        private void button2_Click(object sender, EventArgs e) { }
+        private void button3_Click(object sender, EventArgs e) { }
+        private void button4_Click(object sender, EventArgs e) { }
+        private void label10_Click(object sender, EventArgs e) { }
+        private void label14_Click(object sender, EventArgs e) { }
+        private void dataGridView1_CellContentClick(object sender, DataGridViewCellEventArgs e) { }
+        private void backgroundWorker1_DoWork(object sender, DoWorkEventArgs e) { }
     }
 }
